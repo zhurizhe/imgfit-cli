@@ -1,0 +1,1 @@
+"""ImgFit batch image CLI."""

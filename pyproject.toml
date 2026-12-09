@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "imgfit-cli"
+version = "0.1.0.dev0"
+description = "Local batch image fitting CLI"
+requires-python = ">=3.10"
+
+[project.optional-dependencies]
+acceptance = ["Pillow>=11.1"]
+
+[project.scripts]
+imgfit = "imgfit.cli:main"
+
+[tool.setuptools]
+packages = ["imgfit"]
