@@ -7,9 +7,7 @@ name = "imgfit-cli"
 version = "0.1.0.dev0"
 description = "Local batch image fitting CLI"
 requires-python = ">=3.10"
-
-[project.optional-dependencies]
-acceptance = ["Pillow>=11.1"]
+dependencies = ["Pillow>=12,<14", "pillow-heif>=1.4,<2"]
 
 [project.scripts]
 imgfit = "imgfit.cli:main"
