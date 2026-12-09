@@ -11,7 +11,7 @@ imgfit photo.heic --format jpg
 imgfit ./photos --preset shopify-square --output ./dist
 ```
 
-这是免费版的目标用法。当前仓库已有 CLI 开发框架，实际图片转换和平台预设待实现。
+这是免费版开发版本的用法。实际平台上传和正式分发仍待验证。
 
 ## 免费版范围
 

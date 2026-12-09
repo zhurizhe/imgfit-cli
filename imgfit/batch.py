@@ -8,58 +8,59 @@ from .output import plan_outputs, publish
 @dataclass(frozen=True)
 class Options:
     source: Path
-    output: Path
+    output: Path | None
     format: str
-    max_size: int | None
-    max_width: int | None
-    max_height: int | None
-    metadata: str
+    max_width: int | None = None
+    max_height: int | None = None
+    metadata: str = "strip"
+    quality: int = 85
+    preset: str | None = None
 
 
-def fits_budget(byte_count, limit):
-    return limit is None or byte_count <= limit
+CANDIDATES = {".jpg", ".jpeg", ".png", ".webp", ".heic"}
+FREE_MAX_FILES = 10
 
 
 def scan(options):
-    jobs = {}
-    skipped = []
-
-    def scan_error(error):
-        raise error
-
-    existing_output = options.output.stat() if options.output.exists() else None
-    for parent, dirs, files in os.walk(options.source, onerror=scan_error):
-        base = Path(parent)
-        children = []
-        for name in sorted(dirs):
-            child = base / name
-            if child.is_symlink():
-                continue
-            if existing_output and os.path.samestat(child.stat(), existing_output):
-                continue
-            children.append(name)
-        dirs[:] = children
-        for name in sorted(files):
-            path = base / name
-            if path.is_symlink() or not path.is_file():
-                continue
-            relative = path.relative_to(options.source)
-            if path.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp", ".heic"):
-                jobs[relative] = relative.with_suffix("." + options.format)
-            else:
-                skipped.append(relative)
+    jobs, skipped = {}, []
+    single = options.source.is_file()
+    if single:
+        if options.source.suffix.lower() not in CANDIDATES:
+            raise ValueError(f"unsupported input file: {options.source.name}")
+        paths = [options.source]
+    else:
+        paths = sorted(options.source.iterdir())
+    for path in paths:
+        if path.is_symlink() or not path.is_file():
+            continue
+        relative = Path(path.name)
+        if path.suffix.lower() in CANDIDATES:
+            jobs[relative] = relative.with_suffix("." + options.format)
+        else:
+            skipped.append(relative)
     return jobs, skipped
 
 
 def run_batch(options, processor):
-    options = replace(options, source=options.source.resolve(), output=options.output.resolve())
-    if not options.source.is_dir():
-        raise ValueError(f"input directory not found: {options.source}")
-    if options.output.exists() and any(
-        options.output.samefile(parent) for parent in (options.source, *options.source.parents)
-    ):
+    if options.source.is_symlink():
+        raise ValueError(f"input must not be a symlink: {options.source.name}")
+    source = options.source.resolve(strict=True)
+    single = source.is_file()
+    if not single and not source.is_dir():
+        raise ValueError(f"input must be a file or directory: {source}")
+    root = source.parent if single else source
+    requested = options.output if options.output is not None else root / "imgfit-out"
+    if requested.is_symlink():
+        raise ValueError(f"output root must not be a symlink: {requested}")
+    output = requested.resolve()
+    options = replace(options, source=source, output=output)
+    if output in (root, *root.parents) or (output.exists() and any(
+        output.samefile(parent) for parent in (root, *root.parents)
+    )):
         raise ValueError("output cannot be the input root or its ancestor")
     jobs, skipped = scan(options)
+    if len(jobs) > FREE_MAX_FILES:
+        raise ValueError(f"Free accepts at most {FREE_MAX_FILES} candidates; found {len(jobs)}")
     for path in skipped:
         print(f"SKIP {path}")
     if not jobs:
@@ -79,12 +80,10 @@ def run_batch(options, processor):
             try:
                 if source in errors:
                     raise ValueError(errors[source])
-                path = options.source / source
+                path = root / source
                 before = path.stat().st_size
                 data = processor(path, options)
                 after = len(data)
-                if not fits_budget(after, options.max_size):
-                    raise ValueError("cannot meet size limit")
                 publish(root_fd, target, data)
             except (OSError, ValueError) as error:
                 print(f"FAIL {source}: {error}")
